@@ -13,7 +13,11 @@ namespace MCFlashCards
             //number of checks which failed as its exit status, and opens no form.
             if (Args != null && Args.Length > 0 && Args[0] == "--test")
             {
-                return new SettingsTests().RunAllTests();
+                //Both groups print one line for every check, and both hand back the
+                //number of checks which failed: the score checks are run first, so a
+                //poor connection cannot hide a fault in the plain logic of the
+                //numbers on the screen.
+                return new ScoreTests().RunAllTests() + new SettingsTests().RunAllTests();
             }
 
             //MCFlashCards.exe --notify  sends one notification to the channel kept in

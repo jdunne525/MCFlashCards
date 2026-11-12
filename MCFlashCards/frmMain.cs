@@ -37,13 +37,13 @@ namespace MCFlashCards
         private bool Loaded = false;
 
         private Color CardColor;
-        private int Streak = 0;
-        private int BestStreak = 0;
-        private int TotalFirstTryCorrect = 0;
-        private int TotalCompleted = 0;
-        private int TotalIncorrect = 0;
 
-        private int Attempts = 0;
+        //The score for the set being played.  It is kept in Scoreboard rather than
+        //as numbers here on the form, so the rules for what may be counted are in
+        //one place: one score per question, a first try point only for the first
+        //click at a question, and one set of numbers for one set.  ScoreTests.cs
+        //checks those rules from the command line, with no window.
+        private Scoreboard MyScoreboard = new Scoreboard();
 
 
         public frmMain()
@@ -137,12 +137,9 @@ namespace MCFlashCards
             }
             StartGame();
             LoadFlashCard();
-            Streak = 0;
-            BestStreak = 0;
-            TotalFirstTryCorrect = 0;
-            TotalCompleted = 0;
-            TotalIncorrect = 0;
-            Attempts = 0;
+            //StartGame starts the score again for the new file, so the numbers on
+            //the screen belong to the set being played, never to two sets added
+            //together.
             UpdateStats();
         }
 
@@ -196,11 +193,16 @@ namespace MCFlashCards
             }
             if (myGame.StartGame())
             {
+                //A set starts here, so a fresh set of numbers starts with it: the
+                //score always belongs to the set being played, and the screen shows
+                //the questions which were played over what the set asks for.
+                MyScoreboard.NewRound(myGame.QuestionsInRound());
                 DisplayCards();
-
             }
             else
             {
+                //Nothing can be played, so nothing is shown as done.
+                MyScoreboard.NewRound(0);
             }
         }
 
@@ -277,7 +279,10 @@ namespace MCFlashCards
                 }
 
                 DataSetLabel.Text = "Data Set: " + (myGame.CurrentItemSet + 1) + "/" + (myGame.NItemSetsInData + myGame.NumberOfRndItemSets);
-                Attempts = 0;
+                //The number of tries at a question is kept with the question, in the
+                //score, and not here: a refreshed display, which is what the pin yin
+                //button and the back and forward buttons do, must not hand back a
+                //free try at a question which was already failed.
             }
         }
 
@@ -352,23 +357,16 @@ namespace MCFlashCards
                 LastAnswer = myGame.CheckAnswer(AnswerClicked);
                 ShowPanelResult(LastAnswer, PanelNum);
 
-                if ((LastAnswer))
-                {
-                    Streak = Streak + 1;
-                    if ((Streak > BestStreak))
-                    {
-                        BestStreak = Streak;
-                    }
+                //The click is counted by the rules in Scoreboard, which keep one
+                //score for one question: the result box stays on the screen for half
+                //a second, and a second click at the same right card inside that
+                //time wins no second point and stretches no streak, and a question
+                //which was failed first is never called a first try correct.
+                MyScoreboard.RecordClick(myGame.QuestionToken, LastAnswer);
 
-                    if ((Attempts == 0))
-                    {
-                        TotalFirstTryCorrect = TotalFirstTryCorrect + 1;
-                    }
-                    TotalCompleted = TotalCompleted + 1;
-                }
-                else
+                if ((!LastAnswer))
                 {
-                    if ((Attempts == 0))
+                    if ((MyScoreboard.WrongClickIsFirstAtQuestion()))
                     {
                         //Save incorrect answer to csv file
                         //name the file by adding a _incorrect suffix to the filename
@@ -433,9 +431,6 @@ namespace MCFlashCards
                         }
                     }
 
-                    Streak = 0;
-                    TotalIncorrect = TotalIncorrect + 1;
-                    Attempts = Attempts + 1;
                 }
 
                 UpdateStats();
@@ -459,20 +454,18 @@ namespace MCFlashCards
 
         private void UpdateStats()
         {
-            lblBestStreak.Text = BestStreak.ToString();
-            lblStreak.Text = Streak.ToString();
-            lblTotalCompleted.Text = TotalCompleted.ToString();
-            lblTotalIncorrect.Text = TotalIncorrect.ToString();
+            lblBestStreak.Text = MyScoreboard.BestStreak + "";
+            lblStreak.Text = MyScoreboard.Streak + "";
+            //The completed questions are shown over what the set asks for, so 20/20
+            //reads a whole set and 9/20 reads a set which was jumped over.  A number
+            //on its own says nothing about what should be there, which is what made
+            //a score which looked all right still be a question.
+            lblTotalCompleted.Text = MyScoreboard.CompletedDisplay();
+            lblTotalIncorrect.Text = MyScoreboard.TotalIncorrect + "";
 
-            //Convert to percentage and round to 0 decimal places
-            if (TotalCompleted != 0)
-            {
-                lblFirstTryCorrect.Text = ((double)TotalFirstTryCorrect * 100.0f / TotalCompleted).ToString("0");
-            }
-            else
-            {
-                lblFirstTryCorrect.Text = "100";
-            }
+            //The share of the completed questions which were right at the first try,
+            //kept between none and all by the score itself.
+            lblFirstTryCorrect.Text = MyScoreboard.FirstTryPercent() + "%";
         }
 
         private void ShowPanelResult(bool Correct, int PanelNumber)
@@ -558,42 +551,83 @@ namespace MCFlashCards
                 }
                 else
                 {
-                    //save results to csv file
-                    string ResultsFileName = Application.StartupPath + "\\results.csv";
-
-                    //lblBestStreak.Text = BestStreak.ToString()
-                    //lblStreak.Text = Streak.ToString()
-                    //lblTotalCompleted.Text = TotalCompleted.ToString()
-                    //lblTotalIncorrect.Text = TotalIncorrect.ToString()
-
-                    //'Convert to percentage and round to 0 decimal places
-                    //lblFirstTryCorrect.Text = (TotalFirstTryCorrect / TotalCompleted * 100).ToString("0")
-
-                    string header = null;
-                    string result = null;
-                    header = "FileName,Time,FirstTryCorrect,BestStreak,Streak,TotalCompleted,TotalIncorrect";
-
-
-                    result = System.IO.Path.GetFileName(FileName) + "," + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "," + (TotalFirstTryCorrect * 100.0 / TotalCompleted).ToString("0") + "," + BestStreak.ToString() + "," + Streak.ToString() + "," + TotalCompleted.ToString() + "," + TotalIncorrect.ToString();
-                    myGame.SaveResults(ResultsFileName, header, result);
-
-                    //The set has been completed: tell the ntfy channel about it.
-                    //Nothing at all is sent when the channel is blank.
-                    SaveNtfyChannel();
-                    if (MySettings != null)
-                    {
-                        MySettings.SendNotification(
-                            "MCFlashCards set completed",
-                            "Set completed: " + Data.Description + ", first try correct " + (TotalFirstTryCorrect * 100.0 / TotalCompleted).ToString("0") + "%, best streak " + BestStreak + ", completed " + TotalCompleted + ", incorrect " + TotalIncorrect);
-                    }
-
-                    MessageBox.Show("Done.");
-
-                    //restart:
-                    LoadFile(FileName);
-                    StartGame();
+                    //The set is finished, and is recorded and announced once, in one
+                    //place.
+                    FinishSet();
                 }
             }
+        }
+
+        /// <summary>
+        /// The set has been finished: the numbers are written to the results file and
+        /// the same words are sent to the ntfy channel.  This is done once for a set,
+        /// never twice, and the notification is tried before the results file is
+        /// written, so a results file which cannot be opened cannot hide the
+        /// notification.  What the notification did, sent or failed with the reason,
+        /// or no channel set, is written down with the set and shown in the box, so a
+        /// set which was completed without a notification says why it did not send
+        /// rather than leaving it to be guessed at from a line in a log.
+        /// </summary>
+        private void FinishSet()
+        {
+            if (!MyScoreboard.FinishRound())
+            {
+                //This set has been recorded already: it is not written a second time.
+                return;
+            }
+
+            SaveNtfyChannel();
+
+            //What the notification does is kept, and written down with the set, so a
+            //set which was completed without a notification says why.
+            String NotificationNote = "no channel set";
+            if (MySettings != null)
+            {
+                bool Sent = MySettings.SendNotification(
+                    "MCFlashCards set completed",
+                    "Set completed: " + Data.Description + ", " + MyScoreboard.Summary());
+                if (Sent)
+                {
+                    NotificationNote = "sent";
+                }
+                else if (MySettings.LastNotificationError != "")
+                {
+                    NotificationNote = "failed: " + MySettings.LastNotificationError;
+                }
+            }
+
+            String ResultsFileName = Application.StartupPath + "\\results.csv";
+            String ResultsLine = MyScoreboard.ResultsLine(System.IO.Path.GetFileName(FileName), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), NotificationNote);
+
+            try
+            {
+                myGame.SaveResults(ResultsFileName, MyScoreboard.ResultsHeader(), ResultsLine);
+            }
+            catch (System.Exception E)
+            {
+                //Another program holding the file open, or a folder which cannot be
+                //written to, must not stop a set from finishing, or hide it.
+                System.Diagnostics.Debug.WriteLine("could not write the results file: " + E.Message);
+                NotificationNote = NotificationNote + " | the results file could not be written: " + E.Message;
+            }
+
+            //The words shown are the words which were sent and the words which were
+            //written down, so the box, the file and ntfy cannot disagree.
+            String Done = "Done.  " + System.IO.Path.GetFileName(FileName) + "\n" + MyScoreboard.Summary() + "\nntfy: " + NotificationNote;
+            String Impossible = MyScoreboard.Impossibility();
+            if (Impossible != "")
+            {
+                //The score should never be able to say this: it is here so that a
+                //score which cannot come from a set played is said, not left on the
+                //screen for someone to wonder about.
+                Done = Done + "\nthese numbers cannot come from a set played: " + Impossible;
+            }
+            MessageBox.Show(Done);
+
+            //The set starts again, with the score at none, so the numbers on the
+            //screen are the numbers of one set.
+            LoadFile(FileName);
+            StartGame();
         }
 
         private void RestartButton_Click(System.Object sender, System.EventArgs e)
@@ -609,24 +643,17 @@ namespace MCFlashCards
                 return;
             }
 
-            Streak = 0;
-            //BestStreak = 0
-            TotalFirstTryCorrect = 0;
-            TotalIncorrect = 0;
-            TotalCompleted = 0;
+            //Restarting starts the numbers again, which StartGame does with the set.
+            //The best streak is the record kept across the restarts of this file,
+            //as it was before, so it is carried over on its own.
+            int PreviousBestStreak = MyScoreboard.BestStreak;
             FlashCardIndex = 0;
-            UpdateStats();
-
-
             LoadFile(FileName);
             StartGame();
-
-            Streak = 0;
-            //BestStreak = 0
-            TotalFirstTryCorrect = 0;
-            TotalIncorrect = 0;
-            TotalCompleted = 0;
-            FlashCardIndex = 0;
+            if (MyScoreboard.BestStreak < PreviousBestStreak)
+            {
+                MyScoreboard.BestStreak = PreviousBestStreak;
+            }
             UpdateStats();
         }
 

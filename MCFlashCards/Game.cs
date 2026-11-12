@@ -23,6 +23,12 @@ namespace MCFlashCards
 		public int NumberOfRndItemSets;
 		public bool AllRandom;
 
+		// A number for every question asked, which never starts again: the score is
+		// kept per question, so a question cannot be answered for points twice, and a
+		// new question cannot be answered with the points of an older one.  Any click
+		// made before the cards change carries the same number.
+		public int QuestionToken;
+
 		public int NItemSetsInData;
 		private Item[] CardsInPlay = new Item[4];
 		private int CurrentItem;
@@ -34,6 +40,7 @@ namespace MCFlashCards
 			Data = DHandler;
 			GameRunning = false;
 			NumberOfRndItemSets = 2;
+			QuestionToken = 0;
 			for (int i = 0; i <= 3; i++) {
 				CardsToDisplay[i] = new Item();
 			}
@@ -72,6 +79,8 @@ namespace MCFlashCards
 			CurrentItemSet = 0;
 			CurrentItem = 0;
 			AnswerToDisplay = CardsInPlay[CurrentItem];
+			//The first question of a new set.
+			QuestionToken = QuestionToken + 1;
 			GameRunning = true;
 			return true;
 		}
@@ -84,6 +93,7 @@ namespace MCFlashCards
 				CurrentItem = CurrentItem + 1;
 				//go to the next question
 				AnswerToDisplay = CardsInPlay[CurrentItem];
+				QuestionToken = QuestionToken + 1;
 
 			} else {
 				//If LastCardShown + 2 >= Data.NCards Then
@@ -166,6 +176,8 @@ namespace MCFlashCards
 
 				CurrentItem = 0;
 				AnswerToDisplay = CardsToDisplay[CurrentItem];
+				//A new question of a new set.
+				QuestionToken = QuestionToken + 1;
 			}
 
 			string tempval = null;
@@ -250,6 +262,20 @@ namespace MCFlashCards
                 }
             }
             return false;
+		}
+
+		/// <summary>
+		/// How many questions a whole set asks for: four in every set, from the first
+		/// set to the last one.  The score shows 20/20 with this, so a set which was
+		/// jumped over, or played again with the back button, cannot quietly change
+		/// what the numbers on the screen mean.
+		/// </summary>
+		public int QuestionsInRound()
+		{
+			if (NItemSetsInData + NumberOfRndItemSets <= 0) {
+				return 0;
+			}
+			return 4 * (NItemSetsInData + NumberOfRndItemSets);
 		}
 
 		public bool SetItemSet(int NewItemSet)
